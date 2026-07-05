@@ -1,0 +1,48 @@
+---
+- name: Create app directory
+  file:
+    path: /opt/smartdiag
+    state: directory
+    owner: ubuntu
+    group: ubuntu
+    mode: "0755"
+
+- name: Pull latest Docker image
+  docker_image:
+    name: "ghcr.io/ankit00004/smartdiag-api:latest"
+    source: pull
+    force_source: yes
+
+- name: Download model artifact from S3
+  shell: |
+    aws s3 cp s3://{{ s3_bucket }}/models/model.pkl /opt/smartdiag/model.pkl
+  environment:
+    AWS_DEFAULT_REGION: "ap-south-1"
+
+- name: Stop existing container (if running)
+  docker_container:
+    name: smartdiag-api
+    state: absent
+  ignore_errors: yes
+
+- name: Run SmartDiag API container
+  docker_container:
+    name: smartdiag-api
+    image: "ghcr.io/ankit00004/smartdiag-api:latest"
+    state: started
+    restart_policy: always
+    ports:
+      - "8000:8000"
+    volumes:
+      - /opt/smartdiag/model.pkl:/app/model.pkl:ro
+    env:
+      MODEL_PATH: /app/model.pkl
+
+- name: Wait for API to be healthy
+  uri:
+    url: http://localhost:8000/health
+    status_code: 200
+  register: health
+  retries: 10
+  delay: 5
+  until: health.status == 200

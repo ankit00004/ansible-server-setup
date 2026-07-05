@@ -1,0 +1,10 @@
+---
+- name: Configure and deploy SmartDiag
+  hosts: app_servers
+  become: yes
+  vars:
+    s3_bucket: smartdiag-prod-artifacts
+
+  roles:
+    - common
+    - app
